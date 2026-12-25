@@ -47,7 +47,33 @@ $('#save-form').onsubmit=async e=>{e.preventDefault();const submit=e.target.quer
 $('#collection-form').onsubmit=async e=>{e.preventDefault();let n=$('#collection-name').value.trim();if(!n)return;if(data.collections.some(c=>c.id!==editingCollectionId&&c.name.toLowerCase()===n.toLowerCase()))return toast('That collection already exists.');if(editingCollectionId){let c=data.collections.find(x=>x.id===editingCollectionId);if(c)c.name=n;toast('Collection renamed.');}else{data.collections.push({id:Date.now().toString()+Math.random().toString(16).slice(2),name:n});toast('Collection created.');}await persist();e.target.reset();modal('collection-modal',false);editingCollectionId=''};
 $$('.nav[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;collectionId='';render()});$('#collections').onclick=e=>{let action=e.target.closest('[data-collection-action]');if(action){let c=data.collections.find(x=>x.id===action.dataset.id);if(!c)return;if(action.dataset.collectionAction==='edit'){editingCollectionId=c.id;$('#collection-modal-title').textContent='Rename collection.';$('#collection-submit').textContent='Save changes →';$('#collection-name').value=c.name;modal('collection-modal',true);}else if(confirm('Delete “'+c.name+'”? Saved links will stay in your library, but they will no longer belong to this collection.')){data.collections=data.collections.filter(x=>x.id!==c.id);data.links.forEach(l=>{if(l.collectionId===c.id)l.collectionId=''});if(collectionId===c.id){view='all';collectionId=''}persist().then(()=>toast('Collection deleted.'));}return;}let b=e.target.closest('[data-collection]');if(b){view='collection';collectionId=b.dataset.collection;render()}};
 $('#grid').addEventListener('change',async e=>{let s=e.target.closest('[data-move]');if(!s)return;let l=data.links.find(x=>x.id===s.dataset.move);if(!l)return;l.collectionId=s.value;await persist();toast(s.value?'Link moved to collection.':'Link removed from collection.')});
-$('#grid').onclick=async e=>{let b=e.target.closest('[data-action]');if(!b){if(!e.target.closest('.more-wrap'))$('.more-menu').forEach(m=>{m.hidden=true;m.previousElementSibling?.setAttribute('aria-expanded','false')});return;}let l=data.links.find(x=>x.id===b.dataset.id);if(!l)return;if(b.dataset.action==='menu'){let menu=$('[data-menu="'+b.dataset.id+'"]');let wasOpen=!menu.hidden;$('.more-menu').forEach(m=>{m.hidden=true;m.previousElementSibling?.setAttribute('aria-expanded','false')});menu.hidden=wasOpen;b.setAttribute('aria-expanded',String(!wasOpen));return;}if(b.dataset.action==='fav'){l.favorite=!l.favorite;await persist();toast(l.favorite?'Added to favorites.':'Removed from favorites.')}else if(b.dataset.action==='delete'&&confirm('Delete this saved link?')){data.links=data.links.filter(x=>x.id!==l.id);await persist();toast('Link deleted.')}};
+$('#grid').onclick=async e=>{
+  const b=e.target.closest('[data-action]');
+  if(!b){
+    if(!e.target.closest('.more-wrap'))$$('.more-menu').forEach(m=>{m.hidden=true;m.closest('.more-wrap')?.querySelector('[data-action="menu"]')?.setAttribute('aria-expanded','false')});
+    return;
+  }
+  if(b.dataset.action==='menu'){
+    const wrap=b.closest('.more-wrap');
+    const menu=wrap?.querySelector('.more-menu');
+    if(!menu)return;
+    const wasOpen=!menu.hidden;
+    $$('.more-menu').forEach(m=>{m.hidden=true;m.closest('.more-wrap')?.querySelector('[data-action="menu"]')?.setAttribute('aria-expanded','false')});
+    if(!wasOpen){menu.hidden=false;b.setAttribute('aria-expanded','true')}
+    return;
+  }
+  const l=data.links.find(x=>x.id===b.dataset.id);
+  if(!l)return;
+  if(b.dataset.action==='fav'){
+    l.favorite=!l.favorite;
+    await persist();
+    toast(l.favorite?'Added to favorites.':'Removed from favorites.');
+  }else if(b.dataset.action==='delete'&&confirm('Delete this saved link?')){
+    data.links=data.links.filter(x=>x.id!==l.id);
+    await persist();
+    toast('Link deleted.');
+  }
+}
 $('#search').oninput=render;$('#clear').onclick=$('#reset').onclick=()=>{$('#search').value='';render()};$$('.layout').forEach(b=>b.onclick=()=>{layout=b.dataset.layout;render()});$('#sort').onclick=()=>{newest=!newest;$('#sort').textContent=(newest?'Newest':'Oldest')+' first⌄';render()};
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();modal('save-modal',true)}if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='f'){e.preventDefault();$('#search').focus()}if(e.key==='Escape')$$('.backdrop').forEach(b=>modal(b.id,false))});
 onAuthStateChanged(auth,async u=>{user=u||null;cloudReady=false;if(user){$('#profile-avatar').textContent=(user.email||'U')[0].toUpperCase();$('#profile-name').textContent=user.email||'My library';$('#profile-status').textContent='Cloud library';$('#account-button').textContent='Sign out';await loadLibrary(user);}else{$('#profile-avatar').textContent='J';$('#profile-name').textContent='My library';$('#profile-status').textContent='Saved on this device';$('#account-button').textContent='Sign in';render();}});
