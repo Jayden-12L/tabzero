@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>TabZero</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <a class="brand" href="https://jayden-12l.github.io/tabzero/" target="_blank" rel="noreferrer">tabzero<span>.</span></a>
+      <span class="eyebrow">SAVE TO YOUR LIBRARY</span>
+    </header>
+
+    <section id="auth-view" hidden>
+      <h1>Welcome back.</h1>
+      <p class="muted">Sign in with the same TabZero account you use on the website.</p>
+      <form id="auth-form">
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+        <label for="password">Password</label>
+        <input id="password" type="password" autocomplete="current-password" placeholder="Your password" required>
+        <p id="auth-error" class="error" hidden></p>
+        <button class="primary" type="submit" id="sign-in">Sign in</button>
+      </form>
+      <p class="footnote">Need an account? Create one on the <a href="https://jayden-12l.github.io/tabzero/" target="_blank" rel="noreferrer">TabZero website</a> first.</p>
+    </section>
+
+    <section id="save-view" hidden>
+      <div class="signed-in"><span class="status-dot"></span><span id="account-label">Signed in</span><button id="sign-out" class="text-button">Sign out</button></div>
+      <div class="page-card">
+        <div class="site-icon" id="site-icon">T</div>
+        <div class="page-info"><strong id="page-title">Current page</strong><span id="page-url"></span></div>
+      </div>
+      <form id="save-form">
+        <label for="note">Note <span>OPTIONAL</span></label>
+        <textarea id="note" rows="3" placeholder="Why are you saving this?"></textarea>
+        <label for="collection">Collection <span>OPTIONAL</span></label>
+        <select id="collection"><option value="">No collection</option></select>
+        <p id="save-status" class="status" aria-live="polite"></p>
+        <button class="primary" type="submit" id="save-button">Save to TabZero <span>→</span></button>
+      </form>
+      <a class="library-link" href="https://jayden-12l.github.io/tabzero/" target="_blank" rel="noreferrer">Open your library ↗</a>
+    </section>
+  </main>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
