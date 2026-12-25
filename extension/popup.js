@@ -254,7 +254,10 @@ $("save-form").addEventListener("submit", async event => {
   try {
     const url = currentTab.url.trim();
     if (library.links.some(link => (link.url || "").toLowerCase() === url.toLowerCase())) {
-      throw new Error("You've already saved this link.");
+      showStatus("Already saved in your TabZero library.", "success");
+      button.textContent = "Already saved ✓";
+      button.disabled = true;
+      return;
     }
 
     const metadata = await getPageMetadata(url);
@@ -287,7 +290,7 @@ $("save-form").addEventListener("submit", async event => {
     showStatus(error.message || "Couldn't save this page. Try again.", "error");
     button.textContent = "Save to TabZero →";
   } finally {
-    button.disabled = false;
+    if (button.textContent !== "Already saved ✓") button.disabled = false;
   }
 });
 
