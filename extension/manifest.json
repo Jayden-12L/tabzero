@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "TabZero — Save links",
+  "version": "1.0.0",
+  "description": "Save the page you're viewing directly to your TabZero library.",
+  "permissions": [
+    "activeTab",
+    "storage"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Save to TabZero"
+  }
+}
