@@ -272,7 +272,12 @@ $("save-form").addEventListener("submit", async event => {
     };
 
     library.links.unshift(link);
-    await saveLibrary();
+    try {
+      await saveLibrary();
+    } catch (error) {
+      library.links = library.links.filter(saved => saved.id !== link.id);
+      throw error;
+    }
 
     $("note").value = "";
     showStatus("Saved! It's now in your TabZero library.", "success");
