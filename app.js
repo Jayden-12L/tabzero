@@ -80,7 +80,7 @@ $('#grid').onclick=async e=>{
     if(!wasOpen){menu.hidden=false;b.setAttribute('aria-expanded','true')}
     return;
   }
-  const l=data.links.find(x=>x.id===b.dataset.id);
+  const l=(view==='trash'?data.deletedLinks:data.links).find(x=>x.id===b.dataset.id);
   if(!l)return;
   if(b.dataset.action==='rename'){
     const nextTitle=prompt('Rename this saved link:',l.title||'');
