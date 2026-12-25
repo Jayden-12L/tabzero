@@ -90,7 +90,7 @@ $('#grid').onclick=async e=>{
     $('#edit-link-value').placeholder=editingLinkField==='tags'?'e.g. read later, useful, ideas':'';
     modal('edit-link-modal',true);
   }else if(b.dataset.action==='delete-note'){
-    if(!l.note){toast('This link does not have a note yet.');return;}l.note='';await persist();toast('Note deleted.');
+    l.note='';await persist();toast('Note deleted.');
   }else if(b.dataset.action==='archive'||b.dataset.action==='unarchive'){
     l.archived=b.dataset.action==='archive';await persist();toast(l.archived?'Link archived.':'Link restored to your library.');
   }else if(b.dataset.action==='fav'){
