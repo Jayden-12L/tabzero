@@ -22,7 +22,7 @@ data.collections=Array.isArray(data.collections)?data.collections:[];
 data.deletedLinks=Array.isArray(data.deletedLinks)?data.deletedLinks:[];
 data.links.forEach(l=>{if(!Array.isArray(l.tags))l.tags=[];if(typeof l.archived!=='boolean')l.archived=false;});
 let selectedIds=new Set(),selectionMode=false,sortMode='newest';
-let user=null, cloudReady=false, view='all',collectionId='',layout='grid',newest=true,timer,authMode='signin',saving=false,editingCollectionId='';
+let user=null, cloudReady=false, view='all',collectionId='',layout='grid',newest=true,timer,authMode='signin',saving=false,editingCollectionId='',editingLinkId='',editingLinkField='';
 function domain(url){try{let h=new URL(url).hostname;return h.startsWith('www.')?h.slice(4):h}catch{return 'website'}}
 const metadataCache=new Map();
 async function fetchMetadata(url){if(metadataCache.has(url))return metadataCache.get(url);const endpoint='https://api.microlink.io/?url='+encodeURIComponent(url);const response=await fetch(endpoint);if(!response.ok)throw new Error(response.status===429?'Metadata limit reached for today.':'Could not fetch this page’s details.');const result=await response.json();if(result.status!=='success'||!result.data)throw new Error(result.message||'This website did not provide preview details.');const m=result.data;const details={title:m.title||'',description:m.description||'',image:m.image?.url||'',favicon:m.logo?.url||('https://www.google.com/s2/favicons?domain='+encodeURIComponent(new URL(url).hostname)+'&sz=64')};metadataCache.set(url,details);return details;}
@@ -58,6 +58,7 @@ $('#url').addEventListener('input',()=>{metadataCache.clear();$('#metadata-statu
 ['save-open','save-main','first-save'].forEach(id=>$('#'+id).onclick=()=>modal('save-modal',true));$('#collection-open').onclick=()=>{editingCollectionId='';$('#collection-modal-title').textContent='New collection.';$('#collection-submit').textContent='Create collection →';$('#collection-name').value='';modal('collection-modal',true)};
 $$('[data-close]').forEach(b=>b.onclick=()=>modal(b.dataset.close,false));$$('.backdrop').forEach(b=>b.onclick=e=>{if(e.target===b)modal(b.id,false)});
 $('#save-form').onsubmit=async e=>{e.preventDefault();const submit=e.target.querySelector('button[type=submit]');submit.disabled=true;submit.textContent='Fetching details…';try{await addLink($('#url').value,$('#name').value,$('#note').value,$('#collection-select').value);e.target.reset();modal('save-modal',false)}catch(err){toast(err.message)}finally{submit.disabled=false;submit.textContent='Save link →';$('#metadata-status').hidden=true}};
+$('#edit-link-form').onsubmit=async e=>{e.preventDefault();const l=(view==='trash'?data.deletedLinks:data.links).find(x=>x.id===editingLinkId);if(!l)return;const value=$('#edit-link-value').value.trim();if(editingLinkField==='rename'){if(!value)return toast('A title cannot be empty.');l.title=value;}else if(editingLinkField==='note'){l.note=value;}else if(editingLinkField==='tags'){l.tags=[...new Set(value.split(',').map(t=>t.trim()).filter(Boolean))];}await persist();modal('edit-link-modal',false);toast(editingLinkField==='rename'?'Link renamed.':editingLinkField==='note'?'Note updated.':'Tags updated.');editingLinkId='';editingLinkField='';};
 $('#collection-form').onsubmit=async e=>{e.preventDefault();let n=$('#collection-name').value.trim();if(!n)return;if(data.collections.some(c=>c.id!==editingCollectionId&&c.name.toLowerCase()===n.toLowerCase()))return toast('That collection already exists.');if(editingCollectionId){let c=data.collections.find(x=>x.id===editingCollectionId);if(c)c.name=n;toast('Collection renamed.');}else{data.collections.push({id:Date.now().toString()+Math.random().toString(16).slice(2),name:n});toast('Collection created.');}await persist();e.target.reset();modal('collection-modal',false);editingCollectionId=''};
 $$('.nav[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;collectionId='';selectedIds.clear();selectionMode=false;render()});$('#collections').onclick=e=>{let action=e.target.closest('[data-collection-action]');if(action){let c=data.collections.find(x=>x.id===action.dataset.id);if(!c)return;if(action.dataset.collectionAction==='edit'){editingCollectionId=c.id;$('#collection-modal-title').textContent='Rename collection.';$('#collection-submit').textContent='Save changes →';$('#collection-name').value=c.name;modal('collection-modal',true);}else if(confirm('Delete “'+c.name+'”? Saved links will stay in your library, but they will no longer belong to this collection.')){data.collections=data.collections.filter(x=>x.id!==c.id);data.links.forEach(l=>{if(l.collectionId===c.id)l.collectionId=''});if(collectionId===c.id){view='all';collectionId=''}persist().then(()=>toast('Collection deleted.'));}return;}let b=e.target.closest('[data-collection]');if(b){view='collection';collectionId=b.dataset.collection;render()}};
 $('#grid').addEventListener('change',async e=>{let check=e.target.closest('[data-select]');if(check){if(check.checked)selectedIds.add(check.dataset.select);else selectedIds.delete(check.dataset.select);$('#bulk-count').textContent=selectedIds.size+' selected';$('#bulk-delete').hidden=view==='trash'&&selectedIds.size===0;return;}let s=e.target.closest('[data-move]');if(!s)return;let l=data.links.find(x=>x.id===s.dataset.move);if(!l)return;l.collectionId=s.value;await persist();toast(s.value?'Link moved to collection.':'Link removed from collection.')});
@@ -82,14 +83,14 @@ $('#grid').onclick=async e=>{
   }
   const l=(view==='trash'?data.deletedLinks:data.links).find(x=>x.id===b.dataset.id);
   if(!l)return;
-  if(b.dataset.action==='rename'){
-    const nextTitle=prompt('Rename this saved link:',l.title||'');
-    if(nextTitle===null)return;const cleaned=nextTitle.trim();if(!cleaned)return toast('A title cannot be empty.');
-    l.title=cleaned;await persist();toast('Link renamed.');
-  }else if(b.dataset.action==='note'){
-    const nextNote=prompt('Edit your note:',l.note||'');if(nextNote===null)return;l.note=nextNote.trim();await persist();toast('Note updated.');
-  }else if(b.dataset.action==='tags'){
-    const nextTags=prompt('Enter tags separated by commas:',(l.tags||[]).join(', '));if(nextTags===null)return;l.tags=[...new Set(nextTags.split(',').map(t=>t.trim()).filter(Boolean))];await persist();toast('Tags updated.');
+  if(b.dataset.action==='rename'||b.dataset.action==='note'||b.dataset.action==='tags'){
+    editingLinkId=l.id;editingLinkField=b.dataset.action;
+    const config={rename:['Rename link.','Give this link a name',l.title||''],note:['Edit note.','Your note',l.note||''],tags:['Edit tags.','Separate tags with commas', (l.tags||[]).join(', ')]}[editingLinkField];
+    $('#edit-link-title').textContent=config[0];$('#edit-link-label').textContent=config[1];$('#edit-link-value').value=config[2];
+    $('#edit-link-value').placeholder=editingLinkField==='tags'?'e.g. read later, useful, ideas':'';
+    modal('edit-link-modal',true);
+  }else if(b.dataset.action==='delete-note'){
+    l.note='';await persist();toast('Note deleted.');
   }else if(b.dataset.action==='archive'||b.dataset.action==='unarchive'){
     l.archived=b.dataset.action==='archive';await persist();toast(l.archived?'Link archived.':'Link restored to your library.');
   }else if(b.dataset.action==='fav'){
