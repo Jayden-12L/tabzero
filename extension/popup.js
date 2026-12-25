@@ -1,22 +1,7 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+const API_KEY = "AIzaSyAfn3fgRWN0Pu5pTcotr9cNxBvlRA-6QYw";
+const PROJECT_ID = "tabzero-b2d9f";
 
-const firebaseConfig = {
-  apiKey: "AIzaSyAfn3fgRWN0Pu5pTcotr9cNxBvlRA-6QYw",
-  authDomain: "tabzero-b2d9f.firebaseapp.com",
-  projectId: "tabzero-b2d9f",
-  storageBucket: "tabzero-b2d9f.firebasestorage.app",
-  messagingSenderId: "672617552879",
-  appId: "1:672617552879:web:ab5c5dd62180be1704f41a",
-  measurementId: "G-HYMJWGRB18"
-};
-
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
 const $ = id => document.getElementById(id);
-
 let currentTab = null;
 let currentUser = null;
 let library = { links: [], collections: [], deletedLinks: [] };
@@ -33,6 +18,154 @@ function getDomain(url) {
   } catch {
     return "website";
   }
+}
+
+async function firebaseRequest(url, options = {}) {
+  const response = await fetch(url, options);
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = result.error?.message || "Something went wrong. Please try again.";
+    throw new Error(message);
+  }
+  return result;
+}
+
+async function signIn(email, password) {
+  const result = await firebaseRequest(
+    "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + API_KEY,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password, returnSecureToken: true })
+    }
+  );
+
+  currentUser = {
+    uid: result.localId,
+    email: result.email,
+    idToken: result.idToken,
+    refreshToken: result.refreshToken
+  };
+  await chrome.storage.local.set({ tabzeroRefreshToken: result.refreshToken });
+  return currentUser;
+}
+
+async function refreshSession() {
+  const stored = await chrome.storage.local.get("tabzeroRefreshToken");
+  if (!stored.tabzeroRefreshToken) return null;
+
+  const body = new URLSearchParams({
+    grant_type: "refresh_token",
+    refresh_token: stored.tabzeroRefreshToken
+  });
+
+  try {
+    const result = await firebaseRequest(
+      "https://securetoken.googleapis.com/v1/token?key=" + API_KEY,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body
+      }
+    );
+    currentUser = {
+      uid: result.user_id,
+      email: result.email || "",
+      idToken: result.id_token,
+      refreshToken: result.refresh_token
+    };
+    await chrome.storage.local.set({ tabzeroRefreshToken: result.refresh_token });
+    return currentUser;
+  } catch (error) {
+    await chrome.storage.local.remove("tabzeroRefreshToken");
+    currentUser = null;
+    return null;
+  }
+}
+
+function decodeValue(value) {
+  if ("stringValue" in value) return value.stringValue;
+  if ("booleanValue" in value) return value.booleanValue;
+  if ("integerValue" in value) return Number(value.integerValue);
+  if ("doubleValue" in value) return Number(value.doubleValue);
+  if ("nullValue" in value) return null;
+  if (value.arrayValue) return (value.arrayValue.values || []).map(decodeValue);
+  if (value.mapValue) return decodeFields(value.mapValue.fields || {});
+  return null;
+}
+
+function decodeFields(fields) {
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, decodeValue(value)]));
+}
+
+function encodeValue(value) {
+  if (value === null || value === undefined) return { nullValue: "NULL_VALUE" };
+  if (typeof value === "string") return { stringValue: value };
+  if (typeof value === "boolean") return { booleanValue: value };
+  if (typeof value === "number") return Number.isInteger(value)
+    ? { integerValue: String(value) }
+    : { doubleValue: value };
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(encodeValue) } };
+  if (typeof value === "object") return { mapValue: { fields: encodeFields(value) } };
+  return { stringValue: String(value) };
+}
+
+function encodeFields(object) {
+  return Object.fromEntries(Object.entries(object).map(([key, value]) => [key, encodeValue(value)]));
+}
+
+function documentUrl() {
+  return "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID +
+    "/databases/(default)/documents/users/" + encodeURIComponent(currentUser.uid) + "/library/main";
+}
+
+async function loadLibrary() {
+  const response = await fetch(documentUrl(), {
+    headers: { Authorization: "Bearer " + currentUser.idToken }
+  });
+
+  if (response.status === 404) {
+    library = { links: [], collections: [], deletedLinks: [] };
+  } else {
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error?.message || "Couldn't load your TabZero library.");
+    const fields = decodeFields(result.fields || {});
+    library = {
+      links: Array.isArray(fields.links) ? fields.links : [],
+      collections: Array.isArray(fields.collections) ? fields.collections : [],
+      deletedLinks: Array.isArray(fields.deletedLinks) ? fields.deletedLinks : []
+    };
+  }
+
+  const select = $("collection");
+  select.innerHTML = '<option value="">No collection</option>';
+  library.collections.forEach(collection => {
+    const option = document.createElement("option");
+    option.value = collection.id;
+    option.textContent = collection.name;
+    select.append(option);
+  });
+}
+
+async function saveLibrary() {
+  const mask = new URLSearchParams();
+  ["links", "collections", "deletedLinks", "updatedAt"].forEach(field => mask.append("updateMask.fieldPaths", field));
+
+  await firebaseRequest(documentUrl() + "?" + mask.toString(), {
+    method: "PATCH",
+    headers: {
+      Authorization: "Bearer " + currentUser.idToken,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      fields: encodeFields({
+        links: library.links,
+        collections: library.collections,
+        deletedLinks: library.deletedLinks,
+        updatedAt: new Date().toISOString()
+      })
+    })
+  });
 }
 
 async function getPageMetadata(url) {
@@ -68,56 +201,13 @@ async function getCurrentTab() {
   $("page-title").textContent = currentTab.title || getDomain(currentTab.url);
   $("page-url").textContent = currentTab.url;
   $("site-icon").textContent = getDomain(currentTab.url).charAt(0).toUpperCase();
-  $("save-button").disabled = false;
 }
 
-async function loadLibrary(user) {
-  const ref = doc(db, "users", user.uid, "library", "main");
-  const snap = await getDoc(ref);
-
-  if (snap.exists()) {
-    const cloud = snap.data();
-    library = {
-      links: Array.isArray(cloud.links) ? cloud.links : [],
-      collections: Array.isArray(cloud.collections) ? cloud.collections : [],
-      deletedLinks: Array.isArray(cloud.deletedLinks) ? cloud.deletedLinks : []
-    };
-  } else {
-    library = { links: [], collections: [], deletedLinks: [] };
-  }
-
-  const select = $("collection");
-  select.innerHTML = '<option value="">No collection</option>';
-  library.collections.forEach(collection => {
-    const option = document.createElement("option");
-    option.value = collection.id;
-    option.textContent = collection.name;
-    select.append(option);
-  });
-}
-
-function renderSignedIn(user) {
+function showSignedIn() {
   $("auth-view").hidden = true;
   $("save-view").hidden = false;
-  $("account-label").textContent = user.email || "Signed in";
+  $("account-label").textContent = currentUser.email || "Signed in";
 }
-
-onAuthStateChanged(auth, async user => {
-  currentUser = user;
-  if (!user) {
-    $("auth-view").hidden = false;
-    $("save-view").hidden = true;
-    return;
-  }
-
-  renderSignedIn(user);
-  try {
-    await loadLibrary(user);
-  } catch (error) {
-    console.error(error);
-    showStatus("Couldn't load your library. Check your connection and reopen the extension.", "error");
-  }
-});
 
 $("auth-form").addEventListener("submit", async event => {
   event.preventDefault();
@@ -128,21 +218,29 @@ $("auth-form").addEventListener("submit", async event => {
   error.hidden = true;
 
   try {
-    await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+    await signIn($("email").value.trim(), $("password").value);
+    showSignedIn();
+    await loadLibrary();
+    if (currentTab?.url && /^https?:\/\//i.test(currentTab.url)) $("save-button").disabled = false;
   } catch (err) {
-    error.textContent = err.code === "auth/invalid-credential"
+    error.textContent = err.message.includes("INVALID_LOGIN_CREDENTIALS")
       ? "That email or password doesn't look right."
-      : err.code === "auth/too-many-requests"
-        ? "Too many attempts. Try again later."
-        : err.message;
+      : err.message;
     error.hidden = false;
+    currentUser = null;
   } finally {
     button.disabled = false;
     button.textContent = "Sign in";
   }
 });
 
-$("sign-out").addEventListener("click", () => signOut(auth));
+$("sign-out").addEventListener("click", async () => {
+  await chrome.storage.local.remove("tabzeroRefreshToken");
+  currentUser = null;
+  $("save-view").hidden = true;
+  $("auth-view").hidden = false;
+  $("password").value = "";
+});
 
 $("save-form").addEventListener("submit", async event => {
   event.preventDefault();
@@ -174,13 +272,7 @@ $("save-form").addEventListener("submit", async event => {
     };
 
     library.links.unshift(link);
-    const ref = doc(db, "users", currentUser.uid, "library", "main");
-    await setDoc(ref, {
-      links: library.links,
-      collections: library.collections,
-      deletedLinks: library.deletedLinks,
-      updatedAt: new Date().toISOString()
-    });
+    await saveLibrary();
 
     $("note").value = "";
     showStatus("Saved! It's now in your TabZero library.", "success");
@@ -191,13 +283,32 @@ $("save-form").addEventListener("submit", async event => {
     button.textContent = "Save to TabZero →";
   } finally {
     button.disabled = false;
-    if (button.textContent === "Saving…") button.textContent = "Save to TabZero →";
   }
 });
 
-getCurrentTab().catch(error => {
+async function start() {
+  await getCurrentTab();
+  const user = await refreshSession();
+  if (!user) {
+    $("auth-view").hidden = false;
+    $("save-view").hidden = true;
+    return;
+  }
+
+  showSignedIn();
+  $("save-button").disabled = true;
+  try {
+    await loadLibrary();
+    if (currentTab?.url && /^https?:\/\//i.test(currentTab.url)) $("save-button").disabled = false;
+  } catch (error) {
+    console.error(error);
+    showStatus("Couldn't load your library. Check your connection and reopen the extension.", "error");
+  }
+}
+
+start().catch(error => {
   console.error(error);
-  $("page-title").textContent = "Couldn't read this tab";
+  $("page-title").textContent = "Couldn't open TabZero";
   $("page-url").textContent = "Close and reopen the extension.";
   $("save-button").disabled = true;
 });
