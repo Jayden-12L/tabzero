@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#080810"/><stop offset="1" stop-color="#05050b"/></linearGradient>
+ <linearGradient id="wave" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5146d9"/><stop offset=".55" stop-color="#29245f"/><stop offset="1" stop-color="#171638"/></linearGradient>
+ <linearGradient id="type" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#dedcff"/></linearGradient>
+ <clipPath id="clip"><rect width="1024" height="1024" rx="190"/></clipPath>
+</defs>
+<g clip-path="url(#clip)">
+ <rect width="1024" height="1024" fill="url(#bg)"/>
+ <path d="M0 0H660C550 112 418 162 250 208 130 241 48 284 0 370Z" fill="url(#wave)"/>
+ <path d="M300 1024c135-118 267-159 434-190 126-24 222-61 290-125v315Z" fill="url(#wave)"/>
+ <text x="512" y="590" text-anchor="middle" fill="url(#type)" font-family="Arial, Helvetica, sans-serif" font-size="208" font-weight="800" font-style="italic" letter-spacing="-12">Tab0.</text>
+</g></svg>
