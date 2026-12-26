@@ -295,8 +295,29 @@ $("save-form").addEventListener("submit", async event => {
 });
 
 async function start() {
-  await getCurrentTab();
-  const user = await refreshSession();
+  // Show a usable screen immediately. If tab access fails on a particular
+  // Windows/Chrome setup, the popup should still display the sign-in form.
+  $("auth-view").hidden = false;
+  $("save-view").hidden = true;
+
+  try {
+    await getCurrentTab();
+  } catch (error) {
+    console.error("TabZero couldn't read the active tab:", error);
+    currentTab = null;
+    $("page-title").textContent = "Open a webpage to save";
+    $("page-url").textContent = "TabZero couldn't read this tab.";
+    $("site-icon").textContent = "T";
+    $("save-button").disabled = true;
+  }
+
+  let user = null;
+  try {
+    user = await refreshSession();
+  } catch (error) {
+    console.error("TabZero couldn't restore the saved session:", error);
+  }
+
   if (!user) {
     $("auth-view").hidden = false;
     $("save-view").hidden = true;
@@ -307,7 +328,7 @@ async function start() {
   $("save-button").disabled = true;
   try {
     await loadLibrary();
-    if (currentTab?.url && /^https?:\/\//i.test(currentTab.url)) $("save-button").disabled = false;
+    if (currentTab?.url && /^https?:\\/\\//i.test(currentTab.url)) $("save-button").disabled = false;
   } catch (error) {
     console.error(error);
     showStatus("Couldn't load your library. Check your connection and reopen the extension.", "error");
