@@ -328,7 +328,7 @@ async function start() {
   $("save-button").disabled = true;
   try {
     await loadLibrary();
-    if (currentTab?.url && /^https?:\\/\\//i.test(currentTab.url)) $("save-button").disabled = false;
+    if (currentTab?.url && /^https?:\/\//i.test(currentTab.url)) $("save-button").disabled = false;
   } catch (error) {
     console.error(error);
     showStatus("Couldn't load your library. Check your connection and reopen the extension.", "error");
