@@ -12,3 +12,12 @@
 #edit-link-value{min-height:88px;resize:vertical;line-height:1.5}.more-menu button[data-action="delete-note"]{color:#a34b45}
 
 .confirm-message{font-size:13px;line-height:1.65;color:#747d72;margin:0 0 8px}.confirm-modal .modal-head{margin-bottom:14px}.confirm-modal .modal-actions .primary{background:#456d52}.confirm-modal .modal-actions .primary:hover{background:#34583f}
+
+/* Prevent iPhone Safari from auto-zooming when a field is focused */
+@media (max-width: 768px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
