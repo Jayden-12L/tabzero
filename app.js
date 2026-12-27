@@ -145,7 +145,7 @@ $('#import-form').onsubmit=async e=>{
     const added=[];
     for(const item of records){
       let url=(item.url||'').trim();
-      if(!/^https?:\\/\\//i.test(url)||existing.has(url.toLowerCase()))continue;
+      if(!/^https?:\/\//i.test(url)||existing.has(url.toLowerCase()))continue;
       existing.add(url.toLowerCase());
       added.push({id:Date.now().toString()+Math.random().toString(16).slice(2),url,title:item.title||titleFrom(url),description:item.description||'',image:'',favicon:'https://www.google.com/s2/favicons?domain='+encodeURIComponent(new URL(url).hostname)+'&sz=64',note:'',tags:item.tags||[],collectionId:'',favorite:false,archived:false,createdAt:new Date().toISOString()});
     }
