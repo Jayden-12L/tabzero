@@ -109,5 +109,50 @@ $('#grid').onclick=async e=>{
 }
 $('#search').oninput=render;$('#clear').onclick=$('#reset').onclick=()=>{$('#search').value='';render()};$$('.layout').forEach(b=>b.onclick=()=>{layout=b.dataset.layout;render()});$('#sort').onclick=()=>{sortMode=sortMode==='newest'?'oldest':sortMode==='oldest'?'alpha':'newest';$('#sort').textContent=(sortMode==='newest'?'Newest first':sortMode==='oldest'?'Oldest first':'A–Z')+'⌄';render()};
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();modal('save-modal',true)}if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='f'){e.preventDefault();$('#search').focus()}if(e.key==='Escape'){$$('.backdrop').forEach(b=>modal(b.id,false));if(selectionMode){selectionMode=false;selectedIds.clear();render()}}if(e.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){e.preventDefault();$('#search').focus()}if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='b'){e.preventDefault();$('#bulk-toggle').click()}});
-onAuthStateChanged(auth,async u=>{user=u||null;cloudReady=false;const headerAvatar=$('#header-avatar');if(user){const initial=(user.displayName||user.email||'U').trim().charAt(0).toUpperCase();$('#profile-avatar').textContent=initial;$('#profile-name').textContent=user.displayName||user.email||'My library';$('#profile-status').textContent='Cloud library';$('#account-button').textContent='Sign out';if(headerAvatar){headerAvatar.textContent=initial;headerAvatar.style.display='grid';headerAvatar.title=user.email||'Signed in';}await loadLibrary(user);}else{$('#profile-avatar').textContent='';$('#profile-name').textContent='My library';$('#profile-status').textContent='Saved on this device';$('#account-button').textContent='Sign in';if(headerAvatar)headerAvatar.style.display='none';render();}});
+
+function parseCsv(text){
+  const rows=[];let row=[],cell='',quoted=false;
+  for(let i=0;i<text.length;i++){const ch=text[i];if(quoted){if(ch==='"'&&text[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=false;else cell+=ch;}else if(ch==='"')quoted=true;else if(ch===','){row.push(cell);cell='';}else if(ch==='\\n'){row.push(cell);rows.push(row);row=[];cell='';}else if(ch!=='\\r')cell+=ch;}
+  if(cell.length||row.length){row.push(cell);rows.push(row);}
+  if(!rows.length)return [];
+  const headers=rows.shift().map(x=>x.trim().toLowerCase());
+  const col=(names)=>headers.findIndex(h=>names.some(n=>h===n||h.includes(n)));
+  const ui=col(['url','link','website']);const ti=col(['title','name']);const di=col(['description','note']);const gi=col(['tags','tag']);
+  if(ui<0)return [];
+  return rows.map(r=>({url:(r[ui]||'').trim(),title:ti>=0?(r[ti]||'').trim():'',description:di>=0?(r[di]||'').trim():'',tags:gi>=0?(r[gi]||'').split(/[;,]/).map(t=>t.trim()).filter(Boolean):[]}));
+}
+function parseDiigoFile(text,fileName){
+  if(fileName.toLowerCase().endsWith('.csv'))return parseCsv(text);
+  const parsed=new DOMParser().parseFromString(text,'text/html');
+  return [...parsed.querySelectorAll('a[href]')].map(a=>{
+    const url=a.getAttribute('href')||'';
+    const tags=(a.getAttribute('tags')||a.getAttribute('TAGS')||'').split(/[;,]/).map(t=>t.trim()).filter(Boolean);
+    let description='';let next=a.parentElement?.nextElementSibling;
+    if(next?.tagName==='DD')description=next.textContent.trim();
+    return {url,title:a.textContent.trim(),description,tags};
+  }).filter(x=>x.url);
+}
+$('#import-open').onclick=()=>{if(!user||!cloudReady){toast('Sign in to your TabZero account before importing.');authOpen();return;}$('#import-file').value='';$('#import-status').hidden=true;modal('import-modal',true)};
+$('#import-form').onsubmit=async e=>{
+  e.preventDefault();
+  if(!user||!cloudReady){toast('Sign in before importing so your bookmarks sync.');return;}
+  const file=$('#import-file').files[0];if(!file)return;
+  const submit=$('#import-submit');submit.disabled=true;submit.textContent='Importing…';
+  try{
+    const records=parseDiigoFile(await file.text(),file.name);
+    if(!records.length)throw new Error('No bookmarks found. Choose a Diigo HTML or CSV export.');
+    const existing=new Set([...data.links,...data.deletedLinks].map(l=>(l.url||'').toLowerCase()));
+    const added=[];
+    for(const item of records){
+      let url=(item.url||'').trim();
+      if(!/^https?:\\/\\//i.test(url)||existing.has(url.toLowerCase()))continue;
+      existing.add(url.toLowerCase());
+      added.push({id:Date.now().toString()+Math.random().toString(16).slice(2),url,title:item.title||titleFrom(url),description:item.description||'',image:'',favicon:'https://www.google.com/s2/favicons?domain='+encodeURIComponent(new URL(url).hostname)+'&sz=64',note:'',tags:item.tags||[],collectionId:'',favorite:false,archived:false,createdAt:new Date().toISOString()});
+    }
+    if(!added.length)throw new Error('No new links to import. They may already be in your library, or the file format may not be recognized.');
+    data.links.unshift(...added);await persist();modal('import-modal',false);toast('Imported '+added.length+' bookmarks and synced your library.');
+  }catch(err){$('#import-status').textContent=err.message;$('#import-status').hidden=false;}
+  finally{submit.disabled=false;submit.textContent='Import bookmarks →';}
+};
+\nonAuthStateChanged(auth,async u=>{user=u||null;cloudReady=false;const headerAvatar=$('#header-avatar');if(user){const initial=(user.displayName||user.email||'U').trim().charAt(0).toUpperCase();$('#profile-avatar').textContent=initial;$('#profile-name').textContent=user.displayName||user.email||'My library';$('#profile-status').textContent='Cloud library';$('#account-button').textContent='Sign out';if(headerAvatar){headerAvatar.textContent=initial;headerAvatar.style.display='grid';headerAvatar.title=user.email||'Signed in';}await loadLibrary(user);}else{$('#profile-avatar').textContent='';$('#profile-name').textContent='My library';$('#profile-status').textContent='Saved on this device';$('#account-button').textContent='Sign in';if(headerAvatar)headerAvatar.style.display='none';render();}});
 render();
